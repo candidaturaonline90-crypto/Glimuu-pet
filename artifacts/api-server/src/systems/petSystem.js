@@ -8,10 +8,9 @@ import { getDb } from "../database/database.js";
 import { aplicarDecaimento } from "./decaySystem.js";
 import { verificarEvolucao, mensagemEvolucao } from "./evolutionSystem.js";
 import { verificarCooldown, definirCooldown, mensagemCooldown } from "./cooldownSystem.js";
-import { recompensaCuidado } from "./economySystem.js";
+import { recompensaCuidado, usarItem, LOJA_ITENS } from "./economySystem.js";
 import { registrarAcao, aplicarBonusPersonalidade } from "./personalitySystem.js";
 import { verificarEventoAleatorio } from "./randomEvents.js";
-import { LOJA_ITENS } from "./economySystem.js";
 
 // XP base por ação
 const XP_BASE = {
@@ -373,7 +372,6 @@ export async function usarItemInventario(userId, itemId) {
   if (!pet) return { sucesso: false, mensagem: "Você não tem um pet!" };
   if (pet.saude <= 0) return { sucesso: false, mensagem: "💀 Seu pet está morto..." };
 
-  const { usarItem } = await import("./economySystem.js");
   const resultado = await usarItem(userId, itemId);
 
   if (!resultado.sucesso) {

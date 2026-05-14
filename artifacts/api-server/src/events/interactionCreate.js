@@ -5,6 +5,7 @@
 
 import { Events, InteractionType } from "discord.js";
 import { buscarPet, equiparCarta } from "../models/Pet.js";
+import { getDb } from "../database/database.js";
 import {
   alimentarPet, darAguaPet, brincarComPet, dormirPet,
   curarPet, limparPet, usarItemInventario, obterPetAtualizado
@@ -217,7 +218,6 @@ async function tratarMenu(interaction) {
         const cartaDbId = parseInt(interaction.values[0]);
 
         // Obtém estado atual da carta
-        const { getDb } = await import("../database/database.js");
         const db = getDb();
         const cartaRow = db.prepare("SELECT * FROM cartas_jogador WHERE id = ? AND user_id = ?").get(cartaDbId, userId);
 

@@ -17,7 +17,7 @@ const ATIVIDADES = [
 
 let atividadeAtual = 0;
 
-export const name = Events.ClientReady;
+export const name = "clientReady";
 export const once = true;
 
 export async function execute(client) {

@@ -7,7 +7,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { obterSpritePath } from "./spriteManager.js";
-import { calcularStatus } from "../models/Pet.js";
+import { calcularStatus, xpParaProximoNivel } from "../models/Pet.js";
 
 // Canvas é carregado dinamicamente para não travar se não estiver disponível
 let _canvasModule = null;
@@ -147,7 +147,6 @@ export async function gerarCardPet(pet) {
   }
 
   // === XP BAR ===
-  const { xpParaProximoNivel } = await import("../models/Pet.js");
   const xpNecessario = xpParaProximoNivel(pet.nivel);
   const xpPct = Math.min(1, pet.xp / xpNecessario);
 
