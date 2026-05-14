@@ -4,7 +4,6 @@
  */
 
 import { buscarPet, atualizarPet, clampStats, adicionarXP, getInventario, calcularStatus } from "../models/Pet.js";
-import { getDb } from "../database/database.js";
 import { aplicarDecaimento } from "./decaySystem.js";
 import { verificarEvolucao, mensagemEvolucao } from "./evolutionSystem.js";
 import { verificarCooldown, definirCooldown, mensagemCooldown } from "./cooldownSystem.js";
@@ -12,7 +11,6 @@ import { recompensaCuidado, usarItem, LOJA_ITENS } from "./economySystem.js";
 import { registrarAcao, aplicarBonusPersonalidade } from "./personalitySystem.js";
 import { verificarEventoAleatorio } from "./randomEvents.js";
 
-// XP base por ação
 const XP_BASE = {
   alimentar: 5,
   beber: 3,
@@ -22,49 +20,37 @@ const XP_BASE = {
   limpar: 4,
 };
 
-/**
- * Obtém o pet atualizado com decaimento aplicado
- * Retorna null se o usuário não tem pet
- */
-export function obterPetAtualizado(userId) {
-  // Aplica decaimento temporal e retorna pet atualizado
+export async function obterPetAtualizado(userId) {
   return aplicarDecaimento(userId);
 }
 
-/**
- * Processa a ação de alimentar o pet
- */
-export function alimentarPet(userId) {
-  const resultado = verificarCooldown(userId, "alimentar");
+export async function alimentarPet(userId) {
+  const resultado = await verificarCooldown(userId, "alimentar");
   if (resultado.emCooldown) {
     return { sucesso: false, mensagem: mensagemCooldown("alimentar", resultado.tempoRestante) };
   }
 
-  const pet = obterPetAtualizado(userId);
+  const pet = await obterPetAtualizado(userId);
   if (!pet) return { sucesso: false, mensagem: "Você não tem um pet!" };
   if (pet.saude <= 0) return { sucesso: false, mensagem: "💀 Seu pet está morto e não pode ser alimentado..." };
 
-  // Verifica se tem comida no inventário, caso contrário usa comida básica
   const inv = getInventario(pet);
   let itemUsado = null;
   let bonusFome = 20;
 
-  // Tenta usar item de comida do inventário
   for (const [itemId, qtd] of Object.entries(inv)) {
     const item = LOJA_ITENS[itemId];
     if (item && item.tipo === "comida" && qtd > 0) {
       itemUsado = item;
       bonusFome = item.efeito.fome || 20;
-      // Remove item do inventário
       const novoInv = { ...inv };
       novoInv[itemId] = qtd - 1;
       if (novoInv[itemId] <= 0) delete novoInv[itemId];
-      atualizarPet(userId, { inventario: JSON.stringify(novoInv) });
+      await atualizarPet(userId, { inventario: JSON.stringify(novoInv) });
       break;
     }
   }
 
-  // Se pet já está saciado
   if (pet.fome >= 95) {
     return { sucesso: false, mensagem: "🍖 Seu pet já está bem alimentado! Não force a comida." };
   }
@@ -72,26 +58,22 @@ export function alimentarPet(userId) {
   const novaFome = Math.min(100, pet.fome + bonusFome);
   const novaFelicidade = Math.min(100, pet.felicidade + 5);
 
-  atualizarPet(userId, {
+  await atualizarPet(userId, {
     fome: novaFome,
     felicidade: novaFelicidade,
     ultima_interacao: Date.now()
   });
 
-  // XP e recompensas
-  const xpGanho = aplicarBonusPersonalidade(userId, "alimentar", XP_BASE.alimentar);
-  const { levelUp, nivelNovo } = adicionarXP(userId, xpGanho);
-  const recompensa = recompensaCuidado(userId, "alimentar");
-  registrarAcao(userId, "alimentar");
-  definirCooldown(userId, "alimentar");
+  const xpGanho = await aplicarBonusPersonalidade(userId, "alimentar", XP_BASE.alimentar);
+  const { levelUp, nivelNovo } = await adicionarXP(userId, xpGanho);
+  const recompensa = await recompensaCuidado(userId, "alimentar");
+  await registrarAcao(userId, "alimentar");
+  await definirCooldown(userId, "alimentar");
 
-  // Verifica evolução após ação
-  const evolucaoInfo = verificarEvolucao(userId);
+  const evolucaoInfo = await verificarEvolucao(userId);
+  const evento = await verificarEventoAleatorio(userId);
 
-  // Evento aleatório
-  const evento = verificarEventoAleatorio(userId);
-
-  const petAtualizado = buscarPet(userId);
+  const petAtualizado = await buscarPet(userId);
   const statusAtual = calcularStatus(petAtualizado);
 
   return {
@@ -111,16 +93,13 @@ export function alimentarPet(userId) {
   };
 }
 
-/**
- * Processa a ação de dar água ao pet
- */
-export function darAguaPet(userId) {
-  const resultado = verificarCooldown(userId, "beber");
+export async function darAguaPet(userId) {
+  const resultado = await verificarCooldown(userId, "beber");
   if (resultado.emCooldown) {
     return { sucesso: false, mensagem: mensagemCooldown("beber", resultado.tempoRestante) };
   }
 
-  const pet = obterPetAtualizado(userId);
+  const pet = await obterPetAtualizado(userId);
   if (!pet) return { sucesso: false, mensagem: "Você não tem um pet!" };
   if (pet.saude <= 0) return { sucesso: false, mensagem: "💀 Seu pet está morto..." };
 
@@ -128,21 +107,21 @@ export function darAguaPet(userId) {
     return { sucesso: false, mensagem: "💧 Seu pet já está hidratado! Não force mais água." };
   }
 
-  atualizarPet(userId, {
+  await atualizarPet(userId, {
     sede: Math.min(100, pet.sede + 30),
     felicidade: Math.min(100, pet.felicidade + 3),
     ultima_interacao: Date.now()
   });
 
   const xpGanho = XP_BASE.beber;
-  adicionarXP(userId, xpGanho);
-  const recompensa = recompensaCuidado(userId, "beber");
-  registrarAcao(userId, "beber");
-  definirCooldown(userId, "beber");
+  await adicionarXP(userId, xpGanho);
+  const recompensa = await recompensaCuidado(userId, "beber");
+  await registrarAcao(userId, "beber");
+  await definirCooldown(userId, "beber");
 
-  const evolucaoInfo = verificarEvolucao(userId);
-  const evento = verificarEventoAleatorio(userId);
-  const petAtualizado = buscarPet(userId);
+  const evolucaoInfo = await verificarEvolucao(userId);
+  const evento = await verificarEventoAleatorio(userId);
+  const petAtualizado = await buscarPet(userId);
 
   return {
     sucesso: true,
@@ -156,16 +135,13 @@ export function darAguaPet(userId) {
   };
 }
 
-/**
- * Processa a ação de brincar com o pet
- */
-export function brincarComPet(userId) {
-  const resultado = verificarCooldown(userId, "brincar");
+export async function brincarComPet(userId) {
+  const resultado = await verificarCooldown(userId, "brincar");
   if (resultado.emCooldown) {
     return { sucesso: false, mensagem: mensagemCooldown("brincar", resultado.tempoRestante) };
   }
 
-  const pet = obterPetAtualizado(userId);
+  const pet = await obterPetAtualizado(userId);
   if (!pet) return { sucesso: false, mensagem: "Você não tem um pet!" };
   if (pet.saude <= 0) return { sucesso: false, mensagem: "💀 Seu pet está morto..." };
   if (pet.dormindo) return { sucesso: false, mensagem: "😴 Seu pet está dormindo! Deixe ele descansar." };
@@ -174,26 +150,26 @@ export function brincarComPet(userId) {
     return { sucesso: false, mensagem: "😪 Seu pet está muito cansado para brincar! Deixe ele descansar primeiro." };
   }
 
-  const bonusFelicidade = aplicarBonusPersonalidade(userId, "brincar", 20);
+  const bonusFelicidade = await aplicarBonusPersonalidade(userId, "brincar", 20);
   const xpBase = XP_BASE.brincar;
-  const xpGanho = aplicarBonusPersonalidade(userId, "brincar", xpBase);
+  const xpGanho = await aplicarBonusPersonalidade(userId, "brincar", xpBase);
 
-  atualizarPet(userId, clampStats({
+  await atualizarPet(userId, clampStats({
     felicidade: pet.felicidade + bonusFelicidade,
     energia: pet.energia - 15,
-    fome: pet.fome - 5,  // brincar dá fome
+    fome: pet.fome - 5,
     higiene: pet.higiene - 3,
     ultima_interacao: Date.now()
   }));
 
-  const { levelUp, nivelNovo } = adicionarXP(userId, xpGanho);
-  const recompensa = recompensaCuidado(userId, "brincar");
-  registrarAcao(userId, "brincar");
-  definirCooldown(userId, "brincar");
+  const { levelUp, nivelNovo } = await adicionarXP(userId, xpGanho);
+  const recompensa = await recompensaCuidado(userId, "brincar");
+  await registrarAcao(userId, "brincar");
+  await definirCooldown(userId, "brincar");
 
-  const evolucaoInfo = verificarEvolucao(userId);
-  const evento = verificarEventoAleatorio(userId);
-  const petAtualizado = buscarPet(userId);
+  const evolucaoInfo = await verificarEvolucao(userId);
+  const evento = await verificarEventoAleatorio(userId);
+  const petAtualizado = await buscarPet(userId);
 
   return {
     sucesso: true,
@@ -209,25 +185,21 @@ export function brincarComPet(userId) {
   };
 }
 
-/**
- * Processa a ação de colocar o pet para dormir
- */
-export function dormirPet(userId) {
-  const resultado = verificarCooldown(userId, "dormir");
+export async function dormirPet(userId) {
+  const resultado = await verificarCooldown(userId, "dormir");
   if (resultado.emCooldown) {
     return { sucesso: false, mensagem: mensagemCooldown("dormir", resultado.tempoRestante) };
   }
 
-  const pet = obterPetAtualizado(userId);
+  const pet = await obterPetAtualizado(userId);
   if (!pet) return { sucesso: false, mensagem: "Você não tem um pet!" };
   if (pet.saude <= 0) return { sucesso: false, mensagem: "💀 Seu pet está morto..." };
 
   if (pet.dormindo) {
-    // Acorda o pet
-    const horasDormiu = (Date.now() - (pet.hora_dormir || Date.now())) / (1000 * 60 * 60);
+    const horasDormiu = (Date.now() - (Number(pet.hora_dormir) || Date.now())) / (1000 * 60 * 60);
     const energiaRecuperada = Math.min(pet.energia + horasDormiu * 25, 100);
 
-    atualizarPet(userId, {
+    await atualizarPet(userId, {
       dormindo: 0,
       hora_dormir: null,
       energia: energiaRecuperada,
@@ -235,10 +207,10 @@ export function dormirPet(userId) {
     });
 
     const xpGanho = XP_BASE.dormir;
-    adicionarXP(userId, xpGanho);
-    registrarAcao(userId, "dormir");
+    await adicionarXP(userId, xpGanho);
+    await registrarAcao(userId, "dormir");
 
-    const petAtualizado = buscarPet(userId);
+    const petAtualizado = await buscarPet(userId);
     return {
       sucesso: true,
       acao: "acordar",
@@ -248,16 +220,15 @@ export function dormirPet(userId) {
     };
   }
 
-  // Coloca para dormir
-  atualizarPet(userId, {
+  await atualizarPet(userId, {
     dormindo: 1,
     hora_dormir: Date.now(),
     ultima_interacao: Date.now()
   });
 
-  definirCooldown(userId, "dormir");
+  await definirCooldown(userId, "dormir");
 
-  const petAtualizado = buscarPet(userId);
+  const petAtualizado = await buscarPet(userId);
   return {
     sucesso: true,
     acao: "dormir",
@@ -266,16 +237,13 @@ export function dormirPet(userId) {
   };
 }
 
-/**
- * Processa a ação de curar o pet
- */
-export function curarPet(userId) {
-  const resultado = verificarCooldown(userId, "curar");
+export async function curarPet(userId) {
+  const resultado = await verificarCooldown(userId, "curar");
   if (resultado.emCooldown) {
     return { sucesso: false, mensagem: mensagemCooldown("curar", resultado.tempoRestante) };
   }
 
-  const pet = obterPetAtualizado(userId);
+  const pet = await obterPetAtualizado(userId);
   if (!pet) return { sucesso: false, mensagem: "Você não tem um pet!" };
   if (pet.saude <= 0) return { sucesso: false, mensagem: "💀 Seu pet está morto. Use um item de ressurreição." };
 
@@ -283,7 +251,6 @@ export function curarPet(userId) {
     return { sucesso: false, mensagem: "💊 Seu pet já está com saúde plena!" };
   }
 
-  // Verifica poção de cura no inventário
   const inv = getInventario(pet);
   if (!inv.pocao_cura || inv.pocao_cura <= 0) {
     return {
@@ -292,24 +259,23 @@ export function curarPet(userId) {
     };
   }
 
-  // Remove poção e aplica cura
   const novoInv = { ...inv };
   novoInv.pocao_cura -= 1;
   if (novoInv.pocao_cura <= 0) delete novoInv.pocao_cura;
 
-  atualizarPet(userId, clampStats({
+  await atualizarPet(userId, clampStats({
     saude: pet.saude + 30,
     inventario: JSON.stringify(novoInv),
     ultima_interacao: Date.now()
   }));
 
   const xpGanho = XP_BASE.curar;
-  adicionarXP(userId, xpGanho);
-  const recompensa = recompensaCuidado(userId, "curar");
-  definirCooldown(userId, "curar");
+  await adicionarXP(userId, xpGanho);
+  const recompensa = await recompensaCuidado(userId, "curar");
+  await definirCooldown(userId, "curar");
 
-  const evolucaoInfo = verificarEvolucao(userId);
-  const petAtualizado = buscarPet(userId);
+  const evolucaoInfo = await verificarEvolucao(userId);
+  const petAtualizado = await buscarPet(userId);
 
   return {
     sucesso: true,
@@ -322,16 +288,13 @@ export function curarPet(userId) {
   };
 }
 
-/**
- * Processa a ação de limpar o pet
- */
-export function limparPet(userId) {
-  const resultado = verificarCooldown(userId, "limpar");
+export async function limparPet(userId) {
+  const resultado = await verificarCooldown(userId, "limpar");
   if (resultado.emCooldown) {
     return { sucesso: false, mensagem: mensagemCooldown("limpar", resultado.tempoRestante) };
   }
 
-  const pet = obterPetAtualizado(userId);
+  const pet = await obterPetAtualizado(userId);
   if (!pet) return { sucesso: false, mensagem: "Você não tem um pet!" };
   if (pet.saude <= 0) return { sucesso: false, mensagem: "💀 Seu pet está morto..." };
 
@@ -339,19 +302,19 @@ export function limparPet(userId) {
     return { sucesso: false, mensagem: "🧼 Seu pet já está limpo!" };
   }
 
-  atualizarPet(userId, clampStats({
+  await atualizarPet(userId, clampStats({
     higiene: pet.higiene + 35,
     felicidade: pet.felicidade + 5,
     ultima_interacao: Date.now()
   }));
 
   const xpGanho = XP_BASE.limpar;
-  adicionarXP(userId, xpGanho);
-  const recompensa = recompensaCuidado(userId, "limpar");
-  definirCooldown(userId, "limpar");
+  await adicionarXP(userId, xpGanho);
+  const recompensa = await recompensaCuidado(userId, "limpar");
+  await definirCooldown(userId, "limpar");
 
-  const evolucaoInfo = verificarEvolucao(userId);
-  const petAtualizado = buscarPet(userId);
+  const evolucaoInfo = await verificarEvolucao(userId);
+  const petAtualizado = await buscarPet(userId);
 
   return {
     sucesso: true,
@@ -364,11 +327,8 @@ export function limparPet(userId) {
   };
 }
 
-/**
- * Usa um item do inventário
- */
 export async function usarItemInventario(userId, itemId) {
-  const pet = obterPetAtualizado(userId);
+  const pet = await obterPetAtualizado(userId);
   if (!pet) return { sucesso: false, mensagem: "Você não tem um pet!" };
   if (pet.saude <= 0) return { sucesso: false, mensagem: "💀 Seu pet está morto..." };
 
@@ -378,8 +338,8 @@ export async function usarItemInventario(userId, itemId) {
     return { sucesso: false, mensagem: resultado.erro };
   }
 
-  const evolucaoInfo = verificarEvolucao(userId);
-  const petAtualizado = buscarPet(userId);
+  const evolucaoInfo = await verificarEvolucao(userId);
+  const petAtualizado = await buscarPet(userId);
 
   let descricaoMudancas = "";
   if (resultado.mudancas) {

@@ -1,43 +1,56 @@
 /**
- * Módulo de banco de dados SQLite
+ * Módulo de banco de dados PostgreSQL
  * Gerencia a conexão e inicialização das tabelas do bot
  */
 
-import Database from "better-sqlite3";
-import path from "node:path";
-import fs from "node:fs";
-import { fileURLToPath } from "node:url";
+import pg from "pg";
+const { Pool } = pg;
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
+let pool = null;
 
-// Caminho para o banco de dados
-const dbPath = process.env.DATABASE_PATH || path.resolve(__dirname, "../../data/petbot.db");
-
-// Garantir que o diretório de dados existe
-const dbDir = path.dirname(dbPath);
-if (!fs.existsSync(dbDir)) {
-  fs.mkdirSync(dbDir, { recursive: true });
-}
-
-// Inicializa conexão com SQLite
-let db;
-
-export function getDb() {
-  if (!db) {
-    db = new Database(dbPath);
-    db.pragma("journal_mode = WAL");  // Melhor performance de escrita
-    db.pragma("foreign_keys = ON");   // Habilita chaves estrangeiras
-    initializeTables();
+export function getPool() {
+  if (!pool) {
+    const connectionString = process.env.DATABASE_URL;
+    if (!connectionString) {
+      throw new Error("DATABASE_URL não configurada! Adicione a variável de ambiente.");
+    }
+    const isLocal = connectionString.includes("localhost") || connectionString.includes("127.0.0.1");
+    pool = new Pool({
+      connectionString,
+      ssl: isLocal ? false : { rejectUnauthorized: false },
+      max: 10,
+      idleTimeoutMillis: 30000,
+      connectionTimeoutMillis: 5000,
+    });
+    pool.on("error", (err) => {
+      console.error("[DB] Erro inesperado no pool PostgreSQL:", err.message);
+    });
   }
-  return db;
+  return pool;
 }
 
-/**
- * Cria todas as tabelas necessárias se não existirem
- */
-function initializeTables() {
-  // Tabela principal de pets
-  db.exec(`
+/** Executa query e retorna todos os resultados */
+export async function query(sql, params = []) {
+  const result = await getPool().query(sql, params);
+  return result.rows;
+}
+
+/** Executa query e retorna o primeiro resultado ou null */
+export async function queryOne(sql, params = []) {
+  const result = await getPool().query(sql, params);
+  return result.rows[0] ?? null;
+}
+
+/** Executa statement sem retornar linhas (INSERT/UPDATE/DELETE) */
+export async function run(sql, params = []) {
+  await getPool().query(sql, params);
+}
+
+/** Cria todas as tabelas necessárias */
+export async function initDb() {
+  const p = getPool();
+
+  await p.query(`
     CREATE TABLE IF NOT EXISTS pets (
       user_id TEXT PRIMARY KEY,
       guild_id TEXT NOT NULL DEFAULT '',
@@ -59,57 +72,52 @@ function initializeTables() {
       inventario TEXT NOT NULL DEFAULT '{}',
       status TEXT NOT NULL DEFAULT 'normal',
       dormindo INTEGER NOT NULL DEFAULT 0,
-      hora_dormir INTEGER DEFAULT NULL,
-      ultimo_evento INTEGER DEFAULT 0,
-      ultima_interacao INTEGER NOT NULL,
-      criado_em INTEGER NOT NULL
+      hora_dormir BIGINT DEFAULT NULL,
+      ultimo_evento BIGINT DEFAULT 0,
+      ultima_interacao BIGINT NOT NULL,
+      criado_em BIGINT NOT NULL
     )
   `);
 
-  // Tabela de cartas dos jogadores
-  db.exec(`
+  await p.query(`
     CREATE TABLE IF NOT EXISTS cartas_jogador (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      user_id TEXT NOT NULL,
+      id SERIAL PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES pets(user_id) ON DELETE CASCADE,
       carta_id TEXT NOT NULL,
       equipada INTEGER NOT NULL DEFAULT 0,
-      obtida_em INTEGER NOT NULL,
-      FOREIGN KEY (user_id) REFERENCES pets(user_id) ON DELETE CASCADE
+      obtida_em BIGINT NOT NULL
     )
   `);
 
-  // Tabela de cooldowns por ação
-  db.exec(`
+  await p.query(`
     CREATE TABLE IF NOT EXISTS cooldowns (
       user_id TEXT PRIMARY KEY,
-      alimentar INTEGER NOT NULL DEFAULT 0,
-      beber INTEGER NOT NULL DEFAULT 0,
-      brincar INTEGER NOT NULL DEFAULT 0,
-      dormir INTEGER NOT NULL DEFAULT 0,
-      curar INTEGER NOT NULL DEFAULT 0,
-      limpar INTEGER NOT NULL DEFAULT 0,
-      diario INTEGER NOT NULL DEFAULT 0
+      alimentar BIGINT NOT NULL DEFAULT 0,
+      beber BIGINT NOT NULL DEFAULT 0,
+      brincar BIGINT NOT NULL DEFAULT 0,
+      dormir BIGINT NOT NULL DEFAULT 0,
+      curar BIGINT NOT NULL DEFAULT 0,
+      limpar BIGINT NOT NULL DEFAULT 0,
+      diario BIGINT NOT NULL DEFAULT 0
     )
   `);
 
-  // Tabela de histórico de eventos aleatórios
-  db.exec(`
+  await p.query(`
     CREATE TABLE IF NOT EXISTS eventos (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      id SERIAL PRIMARY KEY,
       user_id TEXT NOT NULL,
       tipo TEXT NOT NULL,
       descricao TEXT NOT NULL,
-      ocorreu_em INTEGER NOT NULL
+      ocorreu_em BIGINT NOT NULL
     )
   `);
 
-  // Tabela de conquistas
-  db.exec(`
+  await p.query(`
     CREATE TABLE IF NOT EXISTS conquistas (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      id SERIAL PRIMARY KEY,
       user_id TEXT NOT NULL,
       conquista_id TEXT NOT NULL,
-      desbloqueada_em INTEGER NOT NULL,
+      desbloqueada_em BIGINT NOT NULL,
       UNIQUE(user_id, conquista_id)
     )
   `);
@@ -117,4 +125,4 @@ function initializeTables() {
   console.log("[DB] Banco de dados inicializado com sucesso!");
 }
 
-export default { getDb };
+export default { getPool, query, queryOne, run, initDb };

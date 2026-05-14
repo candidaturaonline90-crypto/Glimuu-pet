@@ -13,9 +13,6 @@ import { CARTAS_DATA } from "../systems/cardSystem.js";
 import { infoPersonalidade } from "../systems/personalitySystem.js";
 import { getAlertas } from "../systems/decaySystem.js";
 
-/**
- * Cria o embed principal do painel do pet
- */
 export async function embedPainelPet(pet, usuario) {
   const status = calcularStatus(pet);
   const xpNecessario = xpParaProximoNivel(pet.nivel);
@@ -25,7 +22,6 @@ export async function embedPainelPet(pet, usuario) {
   const personalidade = infoPersonalidade(pet.personalidade);
   const alertas = getAlertas(pet);
 
-  // Tenta gerar card canvas
   let attachment = null;
   let imagemNome = null;
   try {
@@ -80,9 +76,6 @@ export async function embedPainelPet(pet, usuario) {
   return { embed, attachment };
 }
 
-/**
- * Embed de resultado de ação (alimentar, beber, etc.)
- */
 export function embedResultadoAcao(resultado, usuario) {
   const pet = resultado.pet;
   const status = calcularStatus(pet);
@@ -92,7 +85,6 @@ export function embedResultadoAcao(resultado, usuario) {
     .setColor(cor)
     .setDescription(resultado.mensagem);
 
-  // Extras: XP, level up, recompensa
   const extras = [];
   if (resultado.xpGanho) extras.push(`⭐ +${resultado.xpGanho} XP`);
   if (resultado.recompensa?.moedas) extras.push(`🪙 +${resultado.recompensa.moedas} Moedas`);
@@ -130,9 +122,6 @@ export function embedResultadoAcao(resultado, usuario) {
   return embed;
 }
 
-/**
- * Embed do inventário
- */
 export function embedInventario(pet, usuario) {
   const inv = getInventario(pet);
   const itens = Object.entries(inv).filter(([, qtd]) => qtd > 0);
@@ -167,11 +156,8 @@ export function embedInventario(pet, usuario) {
   return embed;
 }
 
-/**
- * Embed de cartas
- */
-export function embedCartas(userId, pet, usuario) {
-  const cartas = getTodasCartas(userId);
+export async function embedCartas(userId, pet, usuario) {
+  const cartas = await getTodasCartas(userId);
 
   const embed = new EmbedBuilder()
     .setColor(0x7B1FA2)
@@ -225,9 +211,6 @@ export function embedCartas(userId, pet, usuario) {
   return embed;
 }
 
-/**
- * Embed de erro padronizado
- */
 export function embedErro(mensagem, titulo = "❌ Erro") {
   return new EmbedBuilder()
     .setColor(0xFF4444)
@@ -235,9 +218,6 @@ export function embedErro(mensagem, titulo = "❌ Erro") {
     .setDescription(mensagem);
 }
 
-/**
- * Embed de criação de pet (boas vindas)
- */
 export function embedBoasVindas(pet, usuario) {
   return new EmbedBuilder()
     .setColor(0x7BC8A4)

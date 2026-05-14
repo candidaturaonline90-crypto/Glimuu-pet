@@ -3,11 +3,9 @@
  * Define todas as cartas disponíveis e seus efeitos
  */
 
-import { getDb } from "../database/database.js";
-import { adicionarCarta, getTodasCartas } from "../models/Pet.js";
+import { query } from "../database/database.js";
 import { emojiRaridade } from "../utils/progressBar.js";
 
-// Catálogo completo de cartas
 export const CARTAS_DATA = {
   nucleo_chamas: {
     id: "nucleo_chamas",
@@ -143,7 +141,6 @@ export const CARTAS_DATA = {
   },
 };
 
-// Lista de cartas por raridade para drops
 export const RARIDADES = {
   "Comum": ["espinho_venenoso", "osso_antigo"],
   "Rara": ["parasita", "amuleto_vida"],
@@ -152,9 +149,6 @@ export const RARIDADES = {
   "Mítica": ["cristal_lunar", "flauta_sonhos"],
 };
 
-/**
- * Obtém uma carta aleatória baseada em raridade ponderada
- */
 export function obterCartaAleatoria() {
   const roll = Math.random() * 100;
 
@@ -170,12 +164,6 @@ export function obterCartaAleatoria() {
   return CARTAS_DATA[cartaId];
 }
 
-/**
- * Aplica os efeitos imediatos de uma carta ao pet
- * @param {Object} pet - dados do pet
- * @param {string} cartaId - ID da carta
- * @returns {Object} modificações a aplicar
- */
 export function aplicarEfeitoCarta(pet, cartaId) {
   const carta = CARTAS_DATA[cartaId];
   if (!carta) return {};
@@ -192,15 +180,12 @@ export function aplicarEfeitoCarta(pet, cartaId) {
   return mudancas;
 }
 
-/**
- * Obtém efeitos passivos das cartas equipadas de um usuário
- * (chamado pelo sistema de decaimento)
- */
-export function getEfeitosPassivos(userId) {
-  const db = getDb();
-  const cartas = db.prepare(
-    "SELECT carta_id FROM cartas_jogador WHERE user_id = ? AND equipada = 1"
-  ).all(userId);
+/** Obtém efeitos passivos das cartas equipadas de um usuário (async) */
+export async function getEfeitosPassivos(userId) {
+  const cartas = await query(
+    "SELECT carta_id FROM cartas_jogador WHERE user_id = $1 AND equipada = 1",
+    [userId]
+  );
 
   const efeitos = {};
   for (const row of cartas) {
@@ -215,14 +200,12 @@ export function getEfeitosPassivos(userId) {
   return efeitos;
 }
 
-/**
- * Obtém o caminho de evolução recomendado pelas cartas equipadas
- */
-export function getCaminhoEvolucaoCartas(userId) {
-  const db = getDb();
-  const cartas = db.prepare(
-    "SELECT carta_id FROM cartas_jogador WHERE user_id = ? AND equipada = 1"
-  ).all(userId);
+/** Obtém o caminho de evolução recomendado pelas cartas equipadas (async) */
+export async function getCaminhoEvolucaoCartas(userId) {
+  const cartas = await query(
+    "SELECT carta_id FROM cartas_jogador WHERE user_id = $1 AND equipada = 1",
+    [userId]
+  );
 
   const contagem = { normal: 0, sombrio: 0, mistico: 0, corrompido: 0 };
   for (const row of cartas) {
@@ -232,16 +215,12 @@ export function getCaminhoEvolucaoCartas(userId) {
     }
   }
 
-  // Retorna o caminho com mais cartas equipadas (se empatar, mantém o atual)
   const max = Math.max(...Object.values(contagem));
   if (max === 0) return null;
 
   return Object.keys(contagem).find(k => contagem[k] === max);
 }
 
-/**
- * Formata uma carta para exibição no Discord
- */
 export function formatarCarta(carta, equipada = false) {
   const rarEmoji = emojiRaridade(carta.raridade);
   const status = equipada ? "✅ **[EQUIPADA]**" : "▪️ Na bolsa";

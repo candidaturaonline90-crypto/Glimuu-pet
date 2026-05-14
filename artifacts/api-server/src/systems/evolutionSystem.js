@@ -7,7 +7,6 @@ import { buscarPet, atualizarPet } from "../models/Pet.js";
 import { getCaminhoEvolucaoCartas } from "./cardSystem.js";
 import { nomeEvolucao, emojiEvolucao } from "../utils/helpers.js";
 
-// Estágios de evolução e nível mínimo para cada um
 export const ESTAGIOS_EVOLUCAO = {
   ovo: { nivelMin: 1, nivelMax: 4, nome: "Ovo" },
   filhote: { nivelMin: 5, nivelMax: 14, nome: "Filhote" },
@@ -16,7 +15,6 @@ export const ESTAGIOS_EVOLUCAO = {
   anciao: { nivelMin: 50, nivelMax: 100, nome: "Ancião" },
 };
 
-// Caminhos de evolução e seus requisitos
 export const CAMINHOS_EVOLUCAO = {
   normal: {
     nome: "Normal",
@@ -47,9 +45,6 @@ export const CAMINHOS_EVOLUCAO = {
   },
 };
 
-/**
- * Determina o estágio de evolução baseado no nível
- */
 export function calcularEstagioEvolucao(nivel) {
   if (nivel >= 50) return "anciao";
   if (nivel >= 30) return "adulto";
@@ -58,53 +53,39 @@ export function calcularEstagioEvolucao(nivel) {
   return "ovo";
 }
 
-/**
- * Determina o caminho de evolução baseado nas stats e cartas
- */
-export function calcularCaminhoEvolucao(pet, userId) {
-  // Corrupção total tem prioridade máxima
+export async function calcularCaminhoEvolucao(pet, userId) {
   if (pet.sanidade < 15) return "corrompido";
 
-  // Cartas podem influenciar o caminho
-  const caminhoCartas = getCaminhoEvolucaoCartas(userId);
+  const caminhoCartas = await getCaminhoEvolucaoCartas(userId);
   if (caminhoCartas && caminhoCartas !== "normal") {
-    // Verifica se os requisitos do caminho das cartas são satisfeitos
     const caminho = CAMINHOS_EVOLUCAO[caminhoCartas];
     if (!caminho.requisito || caminho.requisito(pet)) {
       return caminhoCartas;
     }
   }
 
-  // Caminho sombrio: sanidade baixa
   if (pet.sanidade < 40) return "sombrio";
-
-  // Caminho místico: felicidade e sanidade altas
   if (pet.felicidade > 70 && pet.sanidade > 60) return "mistico";
 
   return "normal";
 }
 
-/**
- * Verifica se o pet deve evoluir e aplica a evolução
- * @returns {Object|null} info da evolução ou null se não houve
- */
-export function verificarEvolucao(userId) {
-  const pet = buscarPet(userId);
+export async function verificarEvolucao(userId) {
+  const pet = await buscarPet(userId);
   if (!pet) return null;
 
   const estagioAtual = pet.evolucao;
   const caminhoAtual = pet.caminho_evolucao;
 
   const novoEstagio = calcularEstagioEvolucao(pet.nivel);
-  const novoCaminho = calcularCaminhoEvolucao(pet, userId);
+  const novoCaminho = await calcularCaminhoEvolucao(pet, userId);
 
   const evolucaoMudou = novoEstagio !== estagioAtual;
   const caminhoMudou = novoCaminho !== caminhoAtual;
 
   if (!evolucaoMudou && !caminhoMudou) return null;
 
-  // Aplica a evolução
-  atualizarPet(userId, {
+  await atualizarPet(userId, {
     evolucao: novoEstagio,
     caminho_evolucao: novoCaminho,
   });
@@ -119,9 +100,6 @@ export function verificarEvolucao(userId) {
   };
 }
 
-/**
- * Gera mensagem de evolução para exibir ao usuário
- */
 export function mensagemEvolucao(info) {
   if (!info) return null;
 
@@ -143,9 +121,6 @@ export function mensagemEvolucao(info) {
   return linhas.join("\n");
 }
 
-/**
- * Retorna info completa de evolução para exibição
- */
 export function infoEvolucao(evolucao, caminhoEvolucao) {
   const estagio = ESTAGIOS_EVOLUCAO[evolucao] || ESTAGIOS_EVOLUCAO.ovo;
   const caminho = CAMINHOS_EVOLUCAO[caminhoEvolucao] || CAMINHOS_EVOLUCAO.normal;

@@ -14,7 +14,7 @@ export async function execute(interaction) {
   await interaction.deferReply();
 
   try {
-    const ranking = getRanking(10);
+    const ranking = await getRanking(10);
 
     const embed = new EmbedBuilder()
       .setColor(0xFFD700)

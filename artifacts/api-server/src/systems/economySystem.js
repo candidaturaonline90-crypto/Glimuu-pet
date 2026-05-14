@@ -5,10 +5,9 @@
 
 import { buscarPet, atualizarPet, adicionarMoedas, removerMoedas, adicionarGemas, adicionarItem, removerItem, adicionarCarta } from "../models/Pet.js";
 import { verificarCooldown, definirCooldown } from "./cooldownSystem.js";
-import { escolherAleatorio, rolaChance } from "../utils/helpers.js";
+import { rolaChance } from "../utils/helpers.js";
 import { obterCartaAleatoria } from "./cardSystem.js";
 
-// Catálogo da loja de itens
 export const LOJA_ITENS = {
   comida_basica: {
     id: "comida_basica",
@@ -122,7 +121,6 @@ export const LOJA_ITENS = {
   },
 };
 
-// Recompensas diárias
 export const RECOMPENSAS_DIARIAS = [
   { moedas: 50, descricao: "Dia normal" },
   { moedas: 75, descricao: "Sorte leve" },
@@ -133,19 +131,15 @@ export const RECOMPENSAS_DIARIAS = [
   { moedas: 500, gemas: 5, carta: true, descricao: "🌟 Jackpot!" },
 ];
 
-/**
- * Processa a recompensa diária de um usuário
- */
-export function coletarRecompensaDiaria(userId) {
-  const { emCooldown, tempoRestante } = verificarCooldown(userId, "diario");
+export async function coletarRecompensaDiaria(userId) {
+  const { emCooldown, tempoRestante } = await verificarCooldown(userId, "diario");
   if (emCooldown) {
     return { sucesso: false, tempoRestante };
   }
 
-  const pet = buscarPet(userId);
+  const pet = await buscarPet(userId);
   if (!pet) return { sucesso: false, erro: "Você não tem um pet!" };
 
-  // Chance de recompensa: ponderada para menores serem mais comuns
   const roll = Math.random();
   let recompensa;
   if (roll < 0.40) recompensa = RECOMPENSAS_DIARIAS[0];
@@ -156,31 +150,25 @@ export function coletarRecompensaDiaria(userId) {
   else if (roll < 0.99) recompensa = RECOMPENSAS_DIARIAS[5];
   else recompensa = RECOMPENSAS_DIARIAS[6];
 
-  // Aplica recompensa
-  if (recompensa.moedas) adicionarMoedas(userId, recompensa.moedas);
-  if (recompensa.gemas) adicionarGemas(userId, recompensa.gemas);
-  if (recompensa.carta) adicionarItem(userId, "pacote_cartas", 1);
+  if (recompensa.moedas) await adicionarMoedas(userId, recompensa.moedas);
+  if (recompensa.gemas) await adicionarGemas(userId, recompensa.gemas);
+  if (recompensa.carta) await adicionarItem(userId, "pacote_cartas", 1);
 
-  // Também dá um bônus de felicidade pela recompensa diária
   const novaFelicidade = Math.min(100, pet.felicidade + 10);
-  atualizarPet(userId, { felicidade: novaFelicidade });
+  await atualizarPet(userId, { felicidade: novaFelicidade });
 
-  definirCooldown(userId, "diario");
+  await definirCooldown(userId, "diario");
 
   return { sucesso: true, recompensa };
 }
 
-/**
- * Processa uma compra na loja
- */
-export function comprarItem(userId, itemId, quantidade = 1) {
+export async function comprarItem(userId, itemId, quantidade = 1) {
   const item = LOJA_ITENS[itemId];
   if (!item) return { sucesso: false, erro: "Item não encontrado!" };
 
-  const pet = buscarPet(userId);
+  const pet = await buscarPet(userId);
   if (!pet) return { sucesso: false, erro: "Você não tem um pet!" };
 
-  // Verifica e desconta a moeda
   if (item.preco_moedas !== null) {
     const custoTotal = item.preco_moedas * quantidade;
     if (pet.moedas < custoTotal) {
@@ -189,7 +177,7 @@ export function comprarItem(userId, itemId, quantidade = 1) {
         erro: `Moedas insuficientes! Você tem **${pet.moedas}** moedas, mas precisa de **${custoTotal}**.`
       };
     }
-    removerMoedas(userId, custoTotal);
+    await removerMoedas(userId, custoTotal);
   } else if (item.preco_gemas !== null) {
     const custoTotal = item.preco_gemas * quantidade;
     if (pet.gemas < custoTotal) {
@@ -198,36 +186,31 @@ export function comprarItem(userId, itemId, quantidade = 1) {
         erro: `Gemas insuficientes! Você tem **${pet.gemas}** gemas, mas precisa de **${custoTotal}**.`
       };
     }
-    atualizarPet(userId, { gemas: pet.gemas - custoTotal });
+    await atualizarPet(userId, { gemas: pet.gemas - custoTotal });
   }
 
-  // Adiciona ao inventário
-  adicionarItem(userId, itemId, quantidade);
+  await adicionarItem(userId, itemId, quantidade);
 
   return { sucesso: true, item, quantidade };
 }
 
-/**
- * Usa um item do inventário no pet
- */
-export function usarItem(userId, itemId) {
+export async function usarItem(userId, itemId) {
   const item = LOJA_ITENS[itemId];
   if (!item) return { sucesso: false, erro: "Item desconhecido!" };
 
-  const pet = buscarPet(userId);
+  const pet = await buscarPet(userId);
   if (!pet) return { sucesso: false, erro: "Você não tem um pet!" };
 
-  if (!removerItem(userId, itemId, 1)) {
+  const removido = await removerItem(userId, itemId, 1);
+  if (!removido) {
     return { sucesso: false, erro: `Você não tem **${item.nome}** no inventário!` };
   }
 
-  // Aplica efeito do item
   const mudancas = {};
   for (const [stat, valor] of Object.entries(item.efeito)) {
     if (stat === "carta_aleatoria") {
-      // Abrir pacote de cartas - usa imports estáticos
       const carta = obterCartaAleatoria();
-      adicionarCarta(userId, carta.id);
+      await adicionarCarta(userId, carta.id);
       return { sucesso: true, item, carta };
     } else if (pet[stat] !== undefined) {
       mudancas[stat] = Math.min(100, (pet[stat] || 0) + valor);
@@ -235,16 +218,13 @@ export function usarItem(userId, itemId) {
   }
 
   if (Object.keys(mudancas).length > 0) {
-    atualizarPet(userId, { ...mudancas, ultima_interacao: Date.now() });
+    await atualizarPet(userId, { ...mudancas, ultima_interacao: Date.now() });
   }
 
   return { sucesso: true, item, mudancas };
 }
 
-/**
- * Recompensa por cuidar bem do pet
- */
-export function recompensaCuidado(userId, acao) {
+export async function recompensaCuidado(userId, acao) {
   const recompensas = {
     alimentar: { moedas: 3, xp: 5 },
     beber: { moedas: 2, xp: 3 },
@@ -254,13 +234,12 @@ export function recompensaCuidado(userId, acao) {
     limpar: { moedas: 2, xp: 4 },
   };
 
-  const r = recompensas[acao] || { moedas: 2, xp: 3 };
+  const r = { ...(recompensas[acao] || { moedas: 2, xp: 3 }) };
 
-  // Bônus de chance de gema (1%)
   if (rolaChance(1)) r.gemas = 1;
 
-  if (r.moedas) adicionarMoedas(userId, r.moedas);
-  if (r.gemas) adicionarGemas(userId, r.gemas);
+  if (r.moedas) await adicionarMoedas(userId, r.moedas);
+  if (r.gemas) await adicionarGemas(userId, r.gemas);
 
   return r;
 }

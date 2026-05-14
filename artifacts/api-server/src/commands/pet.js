@@ -25,31 +25,25 @@ export async function execute(interaction) {
     const userId = interaction.user.id;
     const guildId = interaction.guildId || "dm";
 
-    let pet = buscarPet(userId);
+    let pet = await buscarPet(userId);
 
-    // Cria pet se não existir
     if (!pet) {
       const nomeEscolhido = interaction.options.getString("nome")?.trim() || "Pou";
-      // Filtragem básica do nome
       const nomeLimpo = nomeEscolhido.replace(/[^\w\sÀ-ÿ]/g, "").slice(0, 20) || "Pou";
 
-      pet = criarPet(userId, guildId, nomeLimpo);
+      pet = await criarPet(userId, guildId, nomeLimpo);
 
-      // Mensagem de boas vindas
       const embedBV = embedBoasVindas(pet, interaction.user);
       await interaction.editReply({ embeds: [embedBV] });
 
-      // Pausa breve antes do painel
       await new Promise(r => setTimeout(r, 1500));
     }
 
-    // Aplica decaimento e obtém pet atualizado
-    pet = obterPetAtualizado(userId);
+    pet = await obterPetAtualizado(userId);
     if (!pet) {
       return interaction.editReply({ embeds: [embedErro("Erro ao carregar seu pet. Tente novamente.")] });
     }
 
-    // Monta e envia o painel principal
     const painel = await montarPainelPrincipal(pet, interaction.user);
     await interaction.editReply(painel);
 

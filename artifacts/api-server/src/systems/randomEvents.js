@@ -3,15 +3,13 @@
  * Gera eventos que afetam o pet baseados em tempo e aleatoriedade
  */
 
-import { getDb } from "../database/database.js";
+import { run } from "../database/database.js";
 import { buscarPet, atualizarPet, adicionarMoedas, adicionarGemas, adicionarItem, adicionarCarta } from "../models/Pet.js";
 import { escolherAleatorio, rolaChance } from "../utils/helpers.js";
 import { obterCartaAleatoria } from "./cardSystem.js";
 
-// Tempo mínimo entre eventos (4 horas)
 const INTERVALO_MINIMO_EVENTO = 4 * 60 * 60 * 1000;
 
-// Definição de todos os eventos possíveis
 const EVENTOS = [
   {
     id: "tesouro",
@@ -19,9 +17,9 @@ const EVENTOS = [
     emoji: "💰",
     chance: 15,
     descricao: (pet) => `**${pet.nome}** encontrou um baú escondido enquanto explorava! 🎉`,
-    efeito: (userId) => {
+    efeito: async (userId) => {
       const moedas = 50 + Math.floor(Math.random() * 100);
-      adicionarMoedas(userId, moedas);
+      await adicionarMoedas(userId, moedas);
       return { moedas, descricao: `+${moedas} 🪙 Moedas` };
     },
   },
@@ -31,10 +29,10 @@ const EVENTOS = [
     emoji: "🤒",
     chance: 12,
     descricao: (pet) => `**${pet.nome}** ficou doente! A saúde dele está caindo...`,
-    efeito: (userId) => {
-      const pet = buscarPet(userId);
+    efeito: async (userId) => {
+      const pet = await buscarPet(userId);
       const dano = 15 + Math.floor(Math.random() * 20);
-      atualizarPet(userId, {
+      await atualizarPet(userId, {
         saude: Math.max(0, pet.saude - dano),
         ultima_interacao: Date.now()
       });
@@ -47,9 +45,9 @@ const EVENTOS = [
     emoji: "😢",
     chance: 10,
     descricao: (pet) => `**${pet.nome}** está com saudades de você... A felicidade dele caiu.`,
-    efeito: (userId) => {
-      const pet = buscarPet(userId);
-      atualizarPet(userId, {
+    efeito: async (userId) => {
+      const pet = await buscarPet(userId);
+      await atualizarPet(userId, {
         felicidade: Math.max(0, pet.felicidade - 20),
         ultima_interacao: Date.now()
       });
@@ -62,9 +60,9 @@ const EVENTOS = [
     emoji: "🌌",
     chance: 8,
     descricao: (pet) => `Uma figura misteriosa apareceu para **${pet.nome}** e deixou um presente!`,
-    efeito: (userId) => {
+    efeito: async (userId) => {
       const carta = obterCartaAleatoria();
-      adicionarCarta(userId, carta.id);
+      await adicionarCarta(userId, carta.id);
       return { carta, descricao: `Carta obtida: ${carta.emoji} **${carta.nome}** (${carta.raridade})` };
     },
   },
@@ -74,9 +72,9 @@ const EVENTOS = [
     emoji: "☠️",
     chance: 7,
     descricao: (pet) => `Uma sombra passou por **${pet.nome}**... Algo está corrompendo sua mente.`,
-    efeito: (userId) => {
-      const pet = buscarPet(userId);
-      atualizarPet(userId, {
+    efeito: async (userId) => {
+      const pet = await buscarPet(userId);
+      await atualizarPet(userId, {
         sanidade: Math.max(0, pet.sanidade - 20),
         ultima_interacao: Date.now()
       });
@@ -89,9 +87,9 @@ const EVENTOS = [
     emoji: "💎",
     chance: 6,
     descricao: (pet) => `**${pet.nome}** encontrou uma gema brilhante enquanto brincava! ✨`,
-    efeito: (userId) => {
+    efeito: async (userId) => {
       const gemas = 1 + Math.floor(Math.random() * 3);
-      adicionarGemas(userId, gemas);
+      await adicionarGemas(userId, gemas);
       return { gemas, descricao: `+${gemas} 💎 Gemas` };
     },
   },
@@ -101,10 +99,10 @@ const EVENTOS = [
     emoji: "🛒",
     chance: 5,
     descricao: (pet) => `Um comerciante misterioso apareceu! Deixou um item especial para **${pet.nome}**.`,
-    efeito: (userId) => {
+    efeito: async (userId) => {
       const itens = ["pocao_cura", "pocao_sanidade", "brinquedo", "doce_especial"];
       const item = escolherAleatorio(itens);
-      adicionarItem(userId, item, 1);
+      await adicionarItem(userId, item, 1);
       return { item, descricao: `Item recebido! Verifique seu inventário 🎁` };
     },
   },
@@ -114,9 +112,9 @@ const EVENTOS = [
     emoji: "✨",
     chance: 12,
     descricao: (pet) => `**${pet.nome}** teve um sonho especial e acordou com energia renovada!`,
-    efeito: (userId) => {
-      const pet = buscarPet(userId);
-      atualizarPet(userId, {
+    efeito: async (userId) => {
+      const pet = await buscarPet(userId);
+      await atualizarPet(userId, {
         energia: Math.min(100, pet.energia + 30),
         felicidade: Math.min(100, pet.felicidade + 10),
         ultima_interacao: Date.now()
@@ -130,9 +128,9 @@ const EVENTOS = [
     emoji: "🌟",
     chance: 5,
     descricao: (pet) => `**${pet.nome}** está sentindo uma força enorme crescendo dentro de si!`,
-    efeito: (userId) => {
-      const pet = buscarPet(userId);
-      atualizarPet(userId, {
+    efeito: async (userId) => {
+      const pet = await buscarPet(userId);
+      await atualizarPet(userId, {
         xp: pet.xp + 100,
         ultima_interacao: Date.now()
       });
@@ -145,9 +143,9 @@ const EVENTOS = [
     emoji: "💥",
     chance: 8,
     descricao: (pet) => `Ops! **${pet.nome}** teve um acidente e ficou um pouco machucado...`,
-    efeito: (userId) => {
-      const pet = buscarPet(userId);
-      atualizarPet(userId, {
+    efeito: async (userId) => {
+      const pet = await buscarPet(userId);
+      await atualizarPet(userId, {
         saude: Math.max(1, pet.saude - 10),
         higiene: Math.max(0, pet.higiene - 15),
         ultima_interacao: Date.now()
@@ -161,11 +159,11 @@ const EVENTOS = [
     emoji: "👫",
     chance: 7,
     descricao: (pet) => `Um amigo veio visitar **${pet.nome}**! Que alegria!`,
-    efeito: (userId) => {
-      const pet = buscarPet(userId);
+    efeito: async (userId) => {
+      const pet = await buscarPet(userId);
       const moedas = 20 + Math.floor(Math.random() * 30);
-      adicionarMoedas(userId, moedas);
-      atualizarPet(userId, {
+      await adicionarMoedas(userId, moedas);
+      await atualizarPet(userId, {
         felicidade: Math.min(100, pet.felicidade + 20),
         ultima_interacao: Date.now()
       });
@@ -174,24 +172,16 @@ const EVENTOS = [
   },
 ];
 
-/**
- * Verifica e dispara um evento aleatório para o usuário
- * Retorna null se não ocorrer evento, ou o evento que ocorreu
- */
-export function verificarEventoAleatorio(userId) {
-  const pet = buscarPet(userId);
+export async function verificarEventoAleatorio(userId) {
+  const pet = await buscarPet(userId);
   if (!pet || pet.saude <= 0) return null;
 
-  // Verifica intervalo mínimo entre eventos
-  const ultimoEvento = pet.ultimo_evento || 0;
+  const ultimoEvento = Number(pet.ultimo_evento) || 0;
   const agora = Date.now();
 
   if (agora - ultimoEvento < INTERVALO_MINIMO_EVENTO) return null;
-
-  // 30% de chance de ocorrer algum evento
   if (!rolaChance(30)) return null;
 
-  // Seleciona evento baseado em chance ponderada
   const totalChances = EVENTOS.reduce((sum, e) => sum + e.chance, 0);
   let roll = Math.random() * totalChances;
 
@@ -206,17 +196,14 @@ export function verificarEventoAleatorio(userId) {
 
   if (!eventoEscolhido) eventoEscolhido = EVENTOS[0];
 
-  // Aplica efeito do evento
-  const resultado = eventoEscolhido.efeito(userId);
+  const resultado = await eventoEscolhido.efeito(userId);
 
-  // Registra evento no banco
-  const db = getDb();
-  db.prepare(
-    "INSERT INTO eventos (user_id, tipo, descricao, ocorreu_em) VALUES (?, ?, ?, ?)"
-  ).run(userId, eventoEscolhido.id, resultado.descricao, agora);
+  await run(
+    "INSERT INTO eventos (user_id, tipo, descricao, ocorreu_em) VALUES ($1, $2, $3, $4)",
+    [userId, eventoEscolhido.id, resultado.descricao, agora]
+  );
 
-  // Atualiza timestamp do último evento
-  atualizarPet(userId, { ultimo_evento: agora });
+  await atualizarPet(userId, { ultimo_evento: agora });
 
   return {
     evento: eventoEscolhido,
@@ -226,14 +213,12 @@ export function verificarEventoAleatorio(userId) {
   };
 }
 
-/**
- * Busca histórico de eventos de um usuário
- */
-export function getHistoricoEventos(userId, limite = 5) {
-  const db = getDb();
-  return db.prepare(
-    "SELECT * FROM eventos WHERE user_id = ? ORDER BY ocorreu_em DESC LIMIT ?"
-  ).all(userId, limite);
+export async function getHistoricoEventos(userId, limite = 5) {
+  const { query } = await import("../database/database.js");
+  return query(
+    "SELECT * FROM eventos WHERE user_id = $1 ORDER BY ocorreu_em DESC LIMIT $2",
+    [userId, limite]
+  );
 }
 
 export default { verificarEventoAleatorio, getHistoricoEventos };

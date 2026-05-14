@@ -16,7 +16,7 @@ export async function execute(interaction) {
 
   try {
     const userId = interaction.user.id;
-    const pet = buscarPet(userId);
+    const pet = await buscarPet(userId);
 
     if (!pet) {
       return interaction.editReply({
@@ -28,7 +28,7 @@ export async function execute(interaction) {
       });
     }
 
-    const resultado = coletarRecompensaDiaria(userId);
+    const resultado = await coletarRecompensaDiaria(userId);
 
     if (!resultado.sucesso) {
       if (resultado.tempoRestante) {
@@ -52,7 +52,6 @@ export async function execute(interaction) {
       });
     }
 
-    // Recompensa coletada com sucesso!
     const r = resultado.recompensa;
     const itens = [];
     if (r.moedas) itens.push(`🪙 **+${r.moedas}** Moedas`);

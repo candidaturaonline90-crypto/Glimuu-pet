@@ -3,22 +3,21 @@
  * Centraliza o tratamento de todos os Slash Commands, Botões e Menus
  */
 
-import { Events, InteractionType } from "discord.js";
-import { buscarPet, equiparCarta } from "../models/Pet.js";
-import { getDb } from "../database/database.js";
+import { Events } from "discord.js";
+import { equiparCarta } from "../models/Pet.js";
 import {
   alimentarPet, darAguaPet, brincarComPet, dormirPet,
   curarPet, limparPet, usarItemInventario, obterPetAtualizado
 } from "../systems/petSystem.js";
 import { montarPainelPrincipal, montarPainelInventario, montarPainelCartas } from "../components/panels.js";
 import { embedResultadoAcao, embedErro } from "../utils/embeds.js";
-import { extrairUserId, extrairExtra, verificarDono } from "../utils/helpers.js";
+import { verificarDono } from "../utils/helpers.js";
 import { CARTAS_DATA } from "../systems/cardSystem.js";
+import { queryOne as dbQueryOne } from "../database/database.js";
 
 export const name = Events.InteractionCreate;
 
 export async function execute(interaction) {
-  // === SLASH COMMANDS ===
   if (interaction.isChatInputCommand()) {
     const comando = interaction.client.commands.get(interaction.commandName);
 
@@ -41,29 +40,23 @@ export async function execute(interaction) {
     return;
   }
 
-  // === BOTÕES ===
   if (interaction.isButton()) {
     await tratarBotao(interaction);
     return;
   }
 
-  // === MENUS DE SELEÇÃO ===
   if (interaction.isStringSelectMenu()) {
     await tratarMenu(interaction);
     return;
   }
 }
 
-/**
- * Trata interações de botão
- */
 async function tratarBotao(interaction) {
   const customId = interaction.customId;
   const partes = customId.split(":");
-  const acao = partes[0] + ":" + partes[1]; // ex: "pet:alimentar"
+  const acao = partes[0] + ":" + partes[1];
   const userId = partes[2];
 
-  // Verifica se o usuário é dono do painel
   if (!verificarDono(interaction, userId)) {
     return interaction.reply({
       embeds: [embedErro("❌ Este painel não é seu! Use `/pet` para abrir o seu.")],
@@ -79,31 +72,31 @@ async function tratarBotao(interaction) {
 
     switch (acao) {
       case "pet:alimentar":
-        resultado = alimentarPet(userId);
+        resultado = await alimentarPet(userId);
         break;
 
       case "pet:beber":
-        resultado = darAguaPet(userId);
+        resultado = await darAguaPet(userId);
         break;
 
       case "pet:brincar":
-        resultado = brincarComPet(userId);
+        resultado = await brincarComPet(userId);
         break;
 
       case "pet:dormir":
-        resultado = dormirPet(userId);
+        resultado = await dormirPet(userId);
         break;
 
       case "pet:curar":
-        resultado = curarPet(userId);
+        resultado = await curarPet(userId);
         break;
 
       case "pet:limpar":
-        resultado = limparPet(userId);
+        resultado = await limparPet(userId);
         break;
 
       case "pet:inventario": {
-        const pet = obterPetAtualizado(userId);
+        const pet = await obterPetAtualizado(userId);
         if (!pet) {
           await interaction.editReply({ embeds: [embedErro("Erro ao carregar pet.")], components: [] });
           return;
@@ -113,17 +106,17 @@ async function tratarBotao(interaction) {
       }
 
       case "pet:cartas": {
-        const pet = obterPetAtualizado(userId);
+        const pet = await obterPetAtualizado(userId);
         if (!pet) {
           await interaction.editReply({ embeds: [embedErro("Erro ao carregar pet.")], components: [] });
           return;
         }
-        novoPainel = montarPainelCartas(userId, pet, interaction.user);
+        novoPainel = await montarPainelCartas(userId, pet, interaction.user);
         break;
       }
 
       case "pet:voltar": {
-        const pet = obterPetAtualizado(userId);
+        const pet = await obterPetAtualizado(userId);
         if (!pet) {
           await interaction.editReply({ embeds: [embedErro("Erro ao carregar pet.")], components: [] });
           return;
@@ -137,26 +130,22 @@ async function tratarBotao(interaction) {
         return;
     }
 
-    // Se foi uma ação no pet, mostra resultado e atualiza painel
     if (resultado !== null) {
       const embedResultado = embedResultadoAcao(resultado, interaction.user);
 
-      // Mostra o resultado brevemente via followUp efêmero
       await interaction.followUp({
         embeds: [embedResultado],
         ephemeral: true,
       }).catch(() => {});
 
-      // Atualiza o painel principal
       if (resultado.sucesso) {
-        const petFinal = resultado.pet || obterPetAtualizado(userId);
+        const petFinal = resultado.pet || await obterPetAtualizado(userId);
         if (petFinal) {
           novoPainel = await montarPainelPrincipal(petFinal, interaction.user);
         }
       }
     }
 
-    // Atualiza a mensagem do painel
     if (novoPainel) {
       await interaction.editReply({
         embeds: novoPainel.embeds,
@@ -174,16 +163,12 @@ async function tratarBotao(interaction) {
   }
 }
 
-/**
- * Trata interações de menus de seleção
- */
 async function tratarMenu(interaction) {
   const customId = interaction.customId;
   const partes = customId.split(":");
   const acao = partes[0] + ":" + partes[1];
   const userId = partes[2];
 
-  // Verifica propriedade
   if (!verificarDono(interaction, userId)) {
     return interaction.reply({
       embeds: [embedErro("❌ Este menu não é seu!")],
@@ -205,7 +190,7 @@ async function tratarMenu(interaction) {
         }).catch(() => {});
 
         if (resultado.sucesso) {
-          const pet = obterPetAtualizado(userId);
+          const pet = await obterPetAtualizado(userId);
           if (pet) {
             const painel = montarPainelInventario(pet, interaction.user);
             await interaction.editReply(painel);
@@ -217,9 +202,10 @@ async function tratarMenu(interaction) {
       case "pet:toggle_carta": {
         const cartaDbId = parseInt(interaction.values[0]);
 
-        // Obtém estado atual da carta
-        const db = getDb();
-        const cartaRow = db.prepare("SELECT * FROM cartas_jogador WHERE id = ? AND user_id = ?").get(cartaDbId, userId);
+        const cartaRow = await dbQueryOne(
+          "SELECT * FROM cartas_jogador WHERE id = $1 AND user_id = $2",
+          [cartaDbId, userId]
+        );
 
         if (!cartaRow) {
           await interaction.followUp({ embeds: [embedErro("Carta não encontrada!")], ephemeral: true });
@@ -227,28 +213,27 @@ async function tratarMenu(interaction) {
         }
 
         const novoEstado = !cartaRow.equipada;
-        const resultado = equiparCarta(userId, cartaDbId, novoEstado);
+        const resultado = await equiparCarta(userId, cartaDbId, novoEstado);
 
         if (resultado.erro) {
           await interaction.followUp({ embeds: [embedErro(resultado.erro)], ephemeral: true }).catch(() => {});
         } else {
           const carta = CARTAS_DATA[cartaRow.carta_id];
-          const acao = novoEstado ? "equipada" : "desequipada";
+          const acaoStr = novoEstado ? "equipada" : "desequipada";
           await interaction.followUp({
             embeds: [
               {
                 color: novoEstado ? 0x7B1FA2 : 0x607D8B,
-                description: `${carta?.emoji || "🃏"} **${carta?.nome || "Carta"}** foi ${acao}!`,
+                description: `${carta?.emoji || "🃏"} **${carta?.nome || "Carta"}** foi ${acaoStr}!`,
               }
             ],
             ephemeral: true,
           }).catch(() => {});
         }
 
-        // Atualiza painel de cartas
-        const pet = obterPetAtualizado(userId);
+        const pet = await obterPetAtualizado(userId);
         if (pet) {
-          const painel = montarPainelCartas(userId, pet, interaction.user);
+          const painel = await montarPainelCartas(userId, pet, interaction.user);
           await interaction.editReply(painel);
         }
         break;
@@ -266,5 +251,3 @@ async function tratarMenu(interaction) {
     }).catch(() => {});
   }
 }
-
-export default { name, execute };

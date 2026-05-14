@@ -1,75 +1,56 @@
 /**
- * Modelo de Pet - operações CRUD e lógica de dados
+ * Modelo de Pet — operações CRUD e lógica de dados (PostgreSQL)
  */
 
-import { getDb } from "../database/database.js";
+import { query, queryOne, run } from "../database/database.js";
 
-/**
- * Cria um novo pet para o usuário
- */
-export function criarPet(userId, guildId, nome = "Pou") {
-  const db = getDb();
+export async function criarPet(userId, guildId, nome = "Pou") {
   const agora = Date.now();
 
-  const stmt = db.prepare(`
+  await run(`
     INSERT INTO pets (user_id, guild_id, nome, ultima_interacao, criado_em)
-    VALUES (?, ?, ?, ?, ?)
-  `);
+    VALUES ($1, $2, $3, $4, $5)
+    ON CONFLICT (user_id) DO NOTHING
+  `, [userId, guildId, nome, agora, agora]);
 
-  stmt.run(userId, guildId, nome, agora, agora);
-
-  // Inicializa cooldowns zerados
-  db.prepare(`
-    INSERT OR IGNORE INTO cooldowns (user_id) VALUES (?)
-  `).run(userId);
+  await run(
+    "INSERT INTO cooldowns (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING",
+    [userId]
+  );
 
   return buscarPet(userId);
 }
 
-/**
- * Busca um pet pelo ID do usuário
- */
-export function buscarPet(userId) {
-  const db = getDb();
-  return db.prepare("SELECT * FROM pets WHERE user_id = ?").get(userId);
+export async function buscarPet(userId) {
+  return queryOne("SELECT * FROM pets WHERE user_id = $1", [userId]);
 }
 
-/**
- * Atualiza os atributos de um pet
- */
-export function atualizarPet(userId, dados) {
-  const db = getDb();
+export async function atualizarPet(userId, dados) {
   const campos = Object.keys(dados);
   if (campos.length === 0) return;
 
-  const setClause = campos.map(c => `${c} = ?`).join(", ");
+  const setClause = campos.map((c, i) => `"${c}" = $${i + 1}`).join(", ");
   const valores = [...campos.map(c => dados[c]), userId];
 
-  db.prepare(`UPDATE pets SET ${setClause} WHERE user_id = ?`).run(...valores);
+  await run(
+    `UPDATE pets SET ${setClause} WHERE user_id = $${campos.length + 1}`,
+    valores
+  );
 }
 
-/**
- * Aplica clamping nas stats (garante valores 0-100)
- */
 export function clampStats(dados) {
   const stats = ["fome", "sede", "felicidade", "sanidade", "saude", "energia", "higiene"];
   const resultado = { ...dados };
-
   for (const stat of stats) {
     if (resultado[stat] !== undefined) {
       resultado[stat] = Math.max(0, Math.min(100, resultado[stat]));
     }
   }
-
   return resultado;
 }
 
-/**
- * Adiciona XP ao pet e verifica level up
- * Retorna { levelUp: bool, nivelAnterior, nivelNovo }
- */
-export function adicionarXP(userId, xpGanho) {
-  const pet = buscarPet(userId);
+export async function adicionarXP(userId, xpGanho) {
+  const pet = await buscarPet(userId);
   if (!pet || pet.saude === 0) return { levelUp: false };
 
   const xpNovo = pet.xp + xpGanho;
@@ -77,7 +58,7 @@ export function adicionarXP(userId, xpGanho) {
   const nivelNovo = calcularNivel(xpNovo);
   const levelUp = nivelNovo > nivelAnterior;
 
-  atualizarPet(userId, {
+  await atualizarPet(userId, {
     xp: xpNovo,
     nivel: nivelNovo,
     ultima_interacao: Date.now()
@@ -86,51 +67,29 @@ export function adicionarXP(userId, xpGanho) {
   return { levelUp, nivelAnterior, nivelNovo, xpGanho };
 }
 
-/**
- * Calcula o nível baseado no XP total
- * Fórmula: nível = floor(sqrt(xp / 50)) + 1
- */
 export function calcularNivel(xp) {
   return Math.min(100, Math.floor(Math.sqrt(xp / 50)) + 1);
 }
 
-/**
- * Calcula XP necessário para o próximo nível
- */
 export function xpParaProximoNivel(nivel) {
   return Math.pow(nivel, 2) * 50;
 }
 
-/**
- * Adiciona moedas ao pet
- */
-export function adicionarMoedas(userId, quantidade) {
-  const db = getDb();
-  db.prepare("UPDATE pets SET moedas = moedas + ? WHERE user_id = ?").run(quantidade, userId);
+export async function adicionarMoedas(userId, quantidade) {
+  await run("UPDATE pets SET moedas = moedas + $1 WHERE user_id = $2", [quantidade, userId]);
 }
 
-/**
- * Remove moedas do pet (retorna false se insuficiente)
- */
-export function removerMoedas(userId, quantidade) {
-  const pet = buscarPet(userId);
+export async function removerMoedas(userId, quantidade) {
+  const pet = await buscarPet(userId);
   if (!pet || pet.moedas < quantidade) return false;
-  const db = getDb();
-  db.prepare("UPDATE pets SET moedas = moedas - ? WHERE user_id = ?").run(quantidade, userId);
+  await run("UPDATE pets SET moedas = moedas - $1 WHERE user_id = $2", [quantidade, userId]);
   return true;
 }
 
-/**
- * Adiciona gemas ao pet
- */
-export function adicionarGemas(userId, quantidade) {
-  const db = getDb();
-  db.prepare("UPDATE pets SET gemas = gemas + ? WHERE user_id = ?").run(quantidade, userId);
+export async function adicionarGemas(userId, quantidade) {
+  await run("UPDATE pets SET gemas = gemas + $1 WHERE user_id = $2", [quantidade, userId]);
 }
 
-/**
- * Gerencia o inventário do pet
- */
 export function getInventario(pet) {
   try {
     return JSON.parse(pet.inventario || "{}");
@@ -139,96 +98,75 @@ export function getInventario(pet) {
   }
 }
 
-export function adicionarItem(userId, itemId, quantidade = 1) {
-  const pet = buscarPet(userId);
+export async function adicionarItem(userId, itemId, quantidade = 1) {
+  const pet = await buscarPet(userId);
   if (!pet) return;
-
   const inv = getInventario(pet);
   inv[itemId] = (inv[itemId] || 0) + quantidade;
-
-  atualizarPet(userId, { inventario: JSON.stringify(inv) });
+  await atualizarPet(userId, { inventario: JSON.stringify(inv) });
 }
 
-export function removerItem(userId, itemId, quantidade = 1) {
-  const pet = buscarPet(userId);
+export async function removerItem(userId, itemId, quantidade = 1) {
+  const pet = await buscarPet(userId);
   if (!pet) return false;
-
   const inv = getInventario(pet);
   if (!inv[itemId] || inv[itemId] < quantidade) return false;
-
   inv[itemId] -= quantidade;
   if (inv[itemId] <= 0) delete inv[itemId];
-
-  atualizarPet(userId, { inventario: JSON.stringify(inv) });
+  await atualizarPet(userId, { inventario: JSON.stringify(inv) });
   return true;
 }
 
-/**
- * Busca cartas equipadas de um jogador
- */
-export function getCartasEquipadas(userId) {
-  const db = getDb();
-  return db.prepare("SELECT * FROM cartas_jogador WHERE user_id = ? AND equipada = 1").all(userId);
+export async function getCartasEquipadas(userId) {
+  return query(
+    "SELECT * FROM cartas_jogador WHERE user_id = $1 AND equipada = 1",
+    [userId]
+  );
 }
 
-/**
- * Busca todas as cartas de um jogador
- */
-export function getTodasCartas(userId) {
-  const db = getDb();
-  return db.prepare("SELECT * FROM cartas_jogador WHERE user_id = ? ORDER BY equipada DESC, obtida_em DESC").all(userId);
+export async function getTodasCartas(userId) {
+  return query(
+    "SELECT * FROM cartas_jogador WHERE user_id = $1 ORDER BY equipada DESC, obtida_em DESC",
+    [userId]
+  );
 }
 
-/**
- * Adiciona uma carta ao jogador
- */
-export function adicionarCarta(userId, cartaId) {
-  const db = getDb();
-  db.prepare(`
-    INSERT INTO cartas_jogador (user_id, carta_id, obtida_em)
-    VALUES (?, ?, ?)
-  `).run(userId, cartaId, Date.now());
+export async function adicionarCarta(userId, cartaId) {
+  await run(
+    "INSERT INTO cartas_jogador (user_id, carta_id, obtida_em) VALUES ($1, $2, $3)",
+    [userId, cartaId, Date.now()]
+  );
 }
 
-/**
- * Equipa/desequipa uma carta
- */
-export function equiparCarta(userId, cartaDbId, equipar) {
-  const db = getDb();
-
-  // Limita a 3 cartas equipadas ao mesmo tempo
+export async function equiparCarta(userId, cartaDbId, equipar) {
   if (equipar) {
-    const equipadas = db.prepare(
-      "SELECT COUNT(*) as total FROM cartas_jogador WHERE user_id = ? AND equipada = 1"
-    ).get(userId);
-
-    if (equipadas.total >= 3) return { erro: "Máximo de 3 cartas equipadas atingido!" };
+    const row = await queryOne(
+      "SELECT COUNT(*) as total FROM cartas_jogador WHERE user_id = $1 AND equipada = 1",
+      [userId]
+    );
+    if (parseInt(row?.total || 0) >= 3) {
+      return { erro: "Máximo de 3 cartas equipadas atingido!" };
+    }
   }
 
-  db.prepare(
-    "UPDATE cartas_jogador SET equipada = ? WHERE id = ? AND user_id = ?"
-  ).run(equipar ? 1 : 0, cartaDbId, userId);
+  await run(
+    "UPDATE cartas_jogador SET equipada = $1 WHERE id = $2 AND user_id = $3",
+    [equipar ? 1 : 0, cartaDbId, userId]
+  );
 
   return { sucesso: true };
 }
 
-/**
- * Busca ranking de pets por nível e XP
- */
-export function getRanking(limite = 10) {
-  const db = getDb();
-  return db.prepare(`
+export async function getRanking(limite = 10) {
+  return query(`
     SELECT user_id, nome, nivel, xp, evolucao, caminho_evolucao, personalidade
     FROM pets
     WHERE saude > 0
     ORDER BY nivel DESC, xp DESC
-    LIMIT ?
-  `).all(limite);
+    LIMIT $1
+  `, [limite]);
 }
 
-/**
- * Determina o status atual do pet baseado nas stats
- */
 export function calcularStatus(pet) {
   if (pet.saude <= 0) return "morto";
   if (pet.dormindo) return "dormindo";

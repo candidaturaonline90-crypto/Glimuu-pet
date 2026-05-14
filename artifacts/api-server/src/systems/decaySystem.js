@@ -4,17 +4,16 @@
  * Executa APENAS quando o usuário interage com o bot (lazy evaluation)
  */
 
-import { getDb } from "../database/database.js";
+import { query } from "../database/database.js";
 import { buscarPet, atualizarPet, clampStats } from "../models/Pet.js";
 import { CARTAS_DATA } from "./cardSystem.js";
 
-// Taxa de decaimento por HORA para cada stat
 const TAXAS_DECAIMENTO = {
-  fome: 6,        // -6% por hora
-  sede: 9,        // -9% por hora (sede cai mais rápido)
-  felicidade: 4,  // -4% por hora
-  higiene: 3,     // -3% por hora
-  energia: 2,     // -2% por hora (acordado)
+  fome: 6,
+  sede: 9,
+  felicidade: 4,
+  higiene: 3,
+  energia: 2,
 };
 
 const DECAIMENTO_SANIDADE_BASE = 1.5;
@@ -22,19 +21,14 @@ const RECUPERACAO_ENERGIA_SONO = 25;
 const FOME_DORMINDO = 2;
 const SEDE_DORMINDO = 4;
 
-/**
- * Aplica o decaimento de stats baseado no tempo decorrido
- * @param {string} userId
- * @returns {Object|null} pet com stats atualizadas
- */
-export function aplicarDecaimento(userId) {
-  const pet = buscarPet(userId);
+export async function aplicarDecaimento(userId) {
+  const pet = await buscarPet(userId);
   if (!pet) return null;
 
   if (pet.saude <= 0) return pet;
 
   const agora = Date.now();
-  const ultimaInteracao = pet.ultima_interacao || agora;
+  const ultimaInteracao = Number(pet.ultima_interacao) || agora;
   const horasPassadas = (agora - ultimaInteracao) / (1000 * 60 * 60);
 
   if (horasPassadas < 0.01) return pet;
@@ -50,8 +44,7 @@ export function aplicarDecaimento(userId) {
     sede = Math.max(0, sede - (SEDE_DORMINDO * horasEfetivas));
     felicidade = Math.max(0, felicidade - (1 * horasEfetivas));
 
-    // Acorda automaticamente após 8 horas de sono
-    const horasDormiuAtual = (agora - (pet.hora_dormir || agora)) / (1000 * 60 * 60);
+    const horasDormiuAtual = (agora - (Number(pet.hora_dormir) || agora)) / (1000 * 60 * 60);
     if (horasDormiuAtual >= 8) dormindo = 0;
   } else {
     fome = Math.max(0, fome - (TAXAS_DECAIMENTO.fome * horasEfetivas));
@@ -69,19 +62,16 @@ export function aplicarDecaimento(userId) {
     saude = Math.max(0, saude - (5 * horasEfetivas));
   }
 
-  // Aplica efeitos passivos das cartas (síncrono via DB)
-  const efeitosCartas = getEfeitosPassivosDb(userId);
+  // Aplica efeitos passivos das cartas (async)
+  const efeitosCartas = await getEfeitosPassivosDb(userId);
   for (const [stat, valorHora] of Object.entries(efeitosCartas)) {
-    const stats = { fome, sede, felicidade, sanidade, saude, energia, higiene };
-    if (stats[stat] !== undefined) {
-      const delta = valorHora * horasEfetivas;
-      if (stat === "fome") fome = Math.max(0, Math.min(100, fome + delta));
-      else if (stat === "sede") sede = Math.max(0, Math.min(100, sede + delta));
-      else if (stat === "felicidade") felicidade = Math.max(0, Math.min(100, felicidade + delta));
-      else if (stat === "sanidade") sanidade = Math.max(0, Math.min(100, sanidade + delta));
-      else if (stat === "saude") saude = Math.max(0, Math.min(100, saude + delta));
-      else if (stat === "energia") energia = Math.max(0, Math.min(100, energia + delta));
-    }
+    const delta = valorHora * horasEfetivas;
+    if (stat === "fome") fome = Math.max(0, Math.min(100, fome + delta));
+    else if (stat === "sede") sede = Math.max(0, Math.min(100, sede + delta));
+    else if (stat === "felicidade") felicidade = Math.max(0, Math.min(100, felicidade + delta));
+    else if (stat === "sanidade") sanidade = Math.max(0, Math.min(100, sanidade + delta));
+    else if (stat === "saude") saude = Math.max(0, Math.min(100, saude + delta));
+    else if (stat === "energia") energia = Math.max(0, Math.min(100, energia + delta));
   }
 
   const dadosAtualizados = clampStats({
@@ -90,19 +80,16 @@ export function aplicarDecaimento(userId) {
     ultima_interacao: agora,
   });
 
-  atualizarPet(userId, dadosAtualizados);
+  await atualizarPet(userId, dadosAtualizados);
   return { ...pet, ...dadosAtualizados };
 }
 
-/**
- * Busca efeitos passivos das cartas equipadas via DB (síncrono)
- */
-function getEfeitosPassivosDb(userId) {
+async function getEfeitosPassivosDb(userId) {
   try {
-    const db = getDb();
-    const cartas = db.prepare(
-      "SELECT carta_id FROM cartas_jogador WHERE user_id = ? AND equipada = 1"
-    ).all(userId);
+    const cartas = await query(
+      "SELECT carta_id FROM cartas_jogador WHERE user_id = $1 AND equipada = 1",
+      [userId]
+    );
 
     const efeitos = {};
     for (const row of cartas) {
@@ -119,9 +106,6 @@ function getEfeitosPassivosDb(userId) {
   }
 }
 
-/**
- * Verifica alertas críticos do pet
- */
 export function getAlertas(pet) {
   const alertas = [];
   if (pet.saude <= 0) alertas.push("💀 Seu pet está morto!");

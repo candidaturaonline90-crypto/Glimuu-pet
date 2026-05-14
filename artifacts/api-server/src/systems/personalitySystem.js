@@ -5,7 +5,6 @@
 
 import { buscarPet, atualizarPet } from "../models/Pet.js";
 
-// Definição de todas as personalidades
 export const PERSONALIDADES = {
   carente: {
     id: "carente",
@@ -81,8 +80,6 @@ export const PERSONALIDADES = {
   },
 };
 
-// Contador de ações para desenvolver personalidade
-// Armazenado na memória por sessão (poderia ser DB para persistir)
 const contadorAcoes = new Map();
 
 function getContador(userId) {
@@ -99,83 +96,45 @@ function getContador(userId) {
   return contadorAcoes.get(userId);
 }
 
-/**
- * Registra uma ação e verifica se a personalidade deve mudar
- * @param {string} userId
- * @param {string} acao - 'brincar', 'dormir', 'alimentar', 'curar'
- */
-export function registrarAcao(userId, acao) {
+export async function registrarAcao(userId, acao) {
   const contador = getContador(userId);
   if (contador[acao] !== undefined) contador[acao]++;
   contador.interacoes_total++;
 
-  // Verifica se deve mudar personalidade (a cada 20 interações)
   if (contador.interacoes_total % 20 === 0) {
-    atualizarPersonalidade(userId);
+    await atualizarPersonalidade(userId);
   }
 }
 
-/**
- * Atualiza a personalidade baseada no comportamento do dono
- */
-export function atualizarPersonalidade(userId) {
-  const pet = buscarPet(userId);
+export async function atualizarPersonalidade(userId) {
+  const pet = await buscarPet(userId);
   if (!pet) return;
 
   const contador = getContador(userId);
   const novaPersonalidade = calcularPersonalidade(pet, contador);
 
   if (novaPersonalidade !== pet.personalidade) {
-    atualizarPet(userId, { personalidade: novaPersonalidade });
-    return {
-      anterior: pet.personalidade,
-      nova: novaPersonalidade,
-    };
+    await atualizarPet(userId, { personalidade: novaPersonalidade });
+    return { anterior: pet.personalidade, nova: novaPersonalidade };
   }
 
   return null;
 }
 
-/**
- * Calcula qual personalidade o pet deve ter
- */
 function calcularPersonalidade(pet, contador) {
-  // Corrompido tem prioridade (sanidade muito baixa)
   if (pet.sanidade < 20) return "sombrio";
-
-  // Místico: alta sanidade + alta felicidade
   if (pet.sanidade > 80 && pet.felicidade > 80) return "mistico";
-
-  // Corajoso: saúde sempre alta
   if (pet.saude > 85) return "corajoso";
-
-  // Brincalhão: brincar muito
   if (contador.brincar > 50) return "brincalhao";
-
-  // Preguiçoso: dormir muito
   if (contador.dormir > 30) return "preguicoso";
-
-  // Fofo: alta felicidade mantida
   if (pet.felicidade > 75) return "fofo";
-
-  // Carente: brincar com stats baixas
   if (contador.brincar > 20 && pet.fome < 40) return "carente";
-
-  // Agressivo: sanidade baixa por muito tempo
   if (pet.sanidade < 40 && contador.interacoes_total > 30) return "agressivo";
-
   return "neutro";
 }
 
-/**
- * Aplica os bônus de personalidade a um ganho de stat
- * @param {string} userId
- * @param {string} tipo - tipo de ação ('brincar', 'alimentar', etc.)
- * @param {number} valor - valor base
- * @returns {number} valor modificado
- */
-export function aplicarBonusPersonalidade(userId, tipo, valor) {
-  const pet = buscarPet(userId);
+export async function aplicarBonusPersonalidade(userId, tipo, valor) {
+  const pet = await buscarPet(userId);
   if (!pet) return valor;
 
   const personalidade = PERSONALIDADES[pet.personalidade];
@@ -183,7 +142,6 @@ export function aplicarBonusPersonalidade(userId, tipo, valor) {
 
   const bonus = personalidade.bonus;
 
-  // Aplica bônus específicos por tipo de ação
   if (tipo === "brincar") {
     if (bonus.felicidade_brincar_bonus) valor *= bonus.felicidade_brincar_bonus;
     if (bonus.xp_brincar_bonus) valor *= bonus.xp_brincar_bonus;
@@ -204,9 +162,6 @@ export function aplicarBonusPersonalidade(userId, tipo, valor) {
   return Math.round(valor);
 }
 
-/**
- * Retorna info da personalidade atual do pet
- */
 export function infoPersonalidade(personalidadeId) {
   return PERSONALIDADES[personalidadeId] || PERSONALIDADES.neutro;
 }

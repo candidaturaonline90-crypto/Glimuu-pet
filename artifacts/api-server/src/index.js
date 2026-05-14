@@ -57,9 +57,7 @@ if (!TOKEN) {
   console.warn("⚠️  [PetBot] DISCORD_TOKEN não configurado.");
   console.warn("   Configure o segredo DISCORD_TOKEN e reinicie o bot.");
   console.log("   Servidor de health check rodando. Aguardando configuração...\n");
-  // Processo permanece vivo via servidor HTTP
 } else {
-  // === CRIAÇÃO DO CLIENT DISCORD ===
   const client = new Client({
     intents: [
       GatewayIntentBits.Guilds,
@@ -109,9 +107,8 @@ if (!TOKEN) {
 
   async function inicializarBancoDeDados() {
     try {
-      const { getDb } = await import("./database/database.js");
-      getDb();
-      console.log("💾 [DB] Banco de dados inicializado!\n");
+      const { initDb } = await import("./database/database.js");
+      await initDb();
     } catch (err) {
       console.error("[DB] Erro ao inicializar banco de dados:", err);
       process.exit(1);
@@ -152,6 +149,5 @@ if (!TOKEN) {
 
   iniciar().catch((err) => {
     console.error("[Fatal] Erro ao iniciar o bot:", err.message);
-    // Não encerra o processo — health server continua rodando
   });
 }

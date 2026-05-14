@@ -8,9 +8,6 @@ import { criarMenuInventario, criarMenuCartas } from "./menus.js";
 import { embedPainelPet, embedInventario, embedCartas, embedErro } from "../utils/embeds.js";
 import { calcularStatus } from "../models/Pet.js";
 
-/**
- * Monta o painel principal do pet com embed + botões + card canvas
- */
 export async function montarPainelPrincipal(pet, usuario) {
   try {
     const status = calcularStatus(pet);
@@ -36,9 +33,6 @@ export async function montarPainelPrincipal(pet, usuario) {
   }
 }
 
-/**
- * Monta o painel de inventário
- */
 export function montarPainelInventario(pet, usuario) {
   const embed = embedInventario(pet, usuario);
   const menuInventario = criarMenuInventario(usuario.id, pet);
@@ -54,11 +48,8 @@ export function montarPainelInventario(pet, usuario) {
   };
 }
 
-/**
- * Monta o painel de cartas
- */
-export function montarPainelCartas(userId, pet, usuario) {
-  const embed = embedCartas(userId, pet, usuario);
+export async function montarPainelCartas(userId, pet, usuario) {
+  const embed = await embedCartas(userId, pet, usuario);
   const menuCartas = criarMenuCartas(userId);
   const botoesVolta = criarBotoesCartas(userId);
 

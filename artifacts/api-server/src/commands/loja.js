@@ -42,7 +42,7 @@ export async function execute(interaction) {
 
   try {
     const userId = interaction.user.id;
-    const pet = buscarPet(userId);
+    const pet = await buscarPet(userId);
 
     if (!pet) {
       return interaction.editReply({
@@ -76,7 +76,6 @@ export async function execute(interaction) {
 }
 
 async function mostrarLoja(interaction, pet) {
-  // Separa itens por tipo
   const itensBasicos = Object.values(LOJA_ITENS).filter(i => i.preco_moedas !== null && i.tipo !== "especial" && i.tipo !== "carta");
   const itensEspeciais = Object.values(LOJA_ITENS).filter(i => i.preco_gemas !== null || i.tipo === "especial");
   const itensCartas = Object.values(LOJA_ITENS).filter(i => i.tipo === "carta");
@@ -122,7 +121,7 @@ async function processarCompra(interaction, pet, userId) {
   const itemId = interaction.options.getString("item");
   const quantidade = interaction.options.getInteger("quantidade") || 1;
 
-  const resultado = comprarItem(userId, itemId, quantidade);
+  const resultado = await comprarItem(userId, itemId, quantidade);
 
   if (!resultado.sucesso) {
     return interaction.editReply({
@@ -136,7 +135,7 @@ async function processarCompra(interaction, pet, userId) {
   }
 
   const { item } = resultado;
-  const petAtualizado = buscarPet(userId);
+  const petAtualizado = await buscarPet(userId);
 
   const embed = new EmbedBuilder()
     .setColor(0x4CAF50)
